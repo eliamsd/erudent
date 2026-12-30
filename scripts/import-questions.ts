@@ -11,6 +11,9 @@
  *   npm run import-questions -- --file <path> [--dry]   # inactive drafts from a JSON file (see docs/medicine-section.md)
  *     Each item may set pool ("practice" | "ranked", default "practice"). Ranked items also need
  *     source (https URL on an allowed host) and check; neither is ever stored.
+ *     Math drafts (discipline "math") are free-text: prompt, answer (integer or fraction), topic,
+ *     tier, level ("amc10" | "amc12" | "aime", stored), solution and check
+ *     ({ solversAgreed, computed, date }, never stored). No choices, no source.
  *
  * Needs these in .env.local (server-only, never NEXT_PUBLIC_, never in Discord):
  *   NOTION_TOKEN, SUPABASE_SERVICE_ROLE_KEY, NEXT_PUBLIC_SUPABASE_URL
@@ -19,6 +22,7 @@ import { createClient } from "@supabase/supabase-js";
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { normalizeAnswer } from "../src/lib/answers";
+import { TOPICS } from "../src/lib/mastery";
 import { isValidSubtopicId } from "../src/lib/medicine";
 
 const BANKS = [
@@ -27,6 +31,7 @@ const BANKS = [
 ] as const;
 type Bank = (typeof BANKS)[number];
 const ALLOWED_SOURCE_HOSTS = ["nih.gov", "ncbi.nlm.nih.gov", "cdc.gov", "openstax.org", "medlineplus.gov"] as const;
+const MATH_LEVELS = ["amc10", "amc12", "aime"] as const;
 const bankArg = process.argv.includes("--bank") ? process.argv[process.argv.indexOf("--bank") + 1] : undefined;
 const NOTION_VERSION = "2025-09-03";
 const dry = process.argv.includes("--dry");
@@ -187,14 +192,53 @@ function fail(message: string): never {
   process.exit(1);
 }
 
+const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+
+/** Math answers may be a string or an integer number; null when neither. */
+function mathAnswerText(answer: unknown): string | null {
+  if (typeof answer === "string") return answer;
+  if (typeof answer === "number" && Number.isInteger(answer)) return String(answer);
+  return null;
+}
+
 function draftProblems(d: Record<string, unknown>, seen: Set<string>): string[] {
   const problems: string[] = [];
-  if (d.discipline !== "medicine") problems.push(`discipline must be "medicine"`);
   if (d.active !== false) problems.push("active must be false");
   if (typeof d.id !== "string" || !d.id.trim()) problems.push("id must be a non-empty string");
   else if (seen.has(d.id)) problems.push("duplicate id");
   const tier = d.tier;
   if (!(typeof tier === "number" && Number.isInteger(tier) && tier >= 1 && tier <= 6)) problems.push("tier must be 1-6");
+  if (d.discipline === "medicine") problems.push(...medicineProblems(d));
+  else if (d.discipline === "math") problems.push(...mathProblems(d));
+  else problems.push(`discipline must be "medicine" or "math"`);
+  return problems;
+}
+
+function mathProblems(d: Record<string, unknown>): string[] {
+  const problems: string[] = [];
+  if (typeof d.prompt !== "string" || !d.prompt.trim()) problems.push("prompt must be a non-empty string");
+  const answer = mathAnswerText(d.answer);
+  if (answer === null || normalizeAnswer(answer) === null)
+    problems.push(`answer ${JSON.stringify(d.answer)} isn't an integer or fraction`);
+  if (d.choices !== undefined && d.choices !== null) problems.push("choices must be absent for math");
+  if (!(TOPICS as readonly unknown[]).includes(d.topic)) problems.push(`topic must be one of ${TOPICS.join(", ")}`);
+  if (!(MATH_LEVELS as readonly unknown[]).includes(d.level)) problems.push(`level must be one of ${MATH_LEVELS.join(", ")}`);
+  if (typeof d.solution !== "string" || !d.solution.trim()) problems.push("solution must be a non-empty string");
+  const c = d.check;
+  if (!c || typeof c !== "object" || Array.isArray(c)) problems.push("check must be an object");
+  else {
+    const chk = c as Record<string, unknown>;
+    for (const key of ["solversAgreed", "computed"])
+      if (typeof chk[key] !== "boolean") problems.push(`check.${key} must be a boolean`);
+    if (!isDate(chk.date)) problems.push("check.date must be a YYYY-MM-DD date");
+  }
+  const pool = d.pool === undefined ? "practice" : d.pool;
+  if (pool !== "practice" && pool !== "ranked") problems.push(`pool must be "practice" or "ranked"`);
+  return problems;
+}
+
+function medicineProblems(d: Record<string, unknown>): string[] {
+  const problems: string[] = [];
   if (typeof d.prompt !== "string" || !d.prompt.trim()) problems.push("prompt must be a non-empty string");
   if (typeof d.solution !== "string") problems.push("solution must be a string");
   const choices = d.choices;
@@ -221,7 +265,7 @@ function draftProblems(d: Record<string, unknown>, seen: Set<string>): string[] 
       const chk = c as Record<string, unknown>;
       for (const key of ["solved_without_key", "agrees", "source_supports"])
         if (chk[key] !== true) problems.push(`check.${key} must be true`);
-      if (!(typeof chk.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(chk.date) && !Number.isNaN(Date.parse(chk.date))))
+      if (!isDate(chk.date))
         problems.push("check.date must be a YYYY-MM-DD date");
     }
   }
@@ -267,18 +311,21 @@ async function importFile(path: string) {
   const supabase = getSupabase();
   let failed = 0;
   for (const d of drafts) {
+    // Both shapes send the same keys: PostgREST would send NULL (not the default) for missing ones.
+    const math = d.discipline === "math";
     const { error } = await supabase.from("questions").upsert(
       {
         notion_id: `file:${d.id}`,
         pool: d.pool === "ranked" ? "ranked" : "practice",
-        discipline: d.discipline,
+        discipline: math ? "math" : d.discipline,
         tier: d.tier,
         topic: d.topic,
-        subtopic: d.subtopic,
+        subtopic: math ? null : d.subtopic,
         prompt: d.prompt,
-        choices: d.choices,
-        answer: String((d.answer as number) + 1),
+        choices: math ? null : d.choices,
+        answer: math ? normalizeAnswer(mathAnswerText(d.answer) ?? "") : String((d.answer as number) + 1),
         solution: d.solution,
+        level: math ? d.level : null,
         active: false,
         updated_at: new Date().toISOString(),
       },
