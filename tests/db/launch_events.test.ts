@@ -83,3 +83,44 @@ describe("launch_events", () => {
     else expect(rows).toEqual([]);
   });
 });
+
+describe("server-side first events", () => {
+  async function finishMatch(players: string[]) {
+    const m = await db.query<{ id: string }>(`insert into matches (mode, status) values ('ranked', 'active') returning id`);
+    const id = m.rows[0].id;
+    for (const p of players) {
+      await db.query(`insert into match_players (match_id, user_id, elo_before, is_ghost) values ($1, $2, 900, false)`, [
+        id,
+        p,
+      ]);
+    }
+    await db.query(`update matches set status = 'finished', finished_at = now() where id = $1`, [id]);
+  }
+
+  async function verifyRun(uid: string) {
+    const r = await db.query<{ id: string }>(
+      `insert into sprint_runs (user_id, seed, settings, preset, duration_sec) values ($1, 's', '{}', 'zetamac', 120) returning id`,
+      [uid],
+    );
+    await db.query(`update sprint_runs set status = 'verified' where id = $1`, [r.rows[0].id]);
+  }
+
+  test("finishing ranked matches logs first_duel once per player", async () => {
+    const a = await makeUser(db, "alice");
+    const b = await makeUser(db, "bobby");
+    await finishMatch([a, b]);
+    expect(await rowsOf(a, "first_duel")).toBe(1);
+    expect(await rowsOf(b, "first_duel")).toBe(1);
+    await finishMatch([a, b]);
+    expect(await rowsOf(a, "first_duel")).toBe(1);
+    expect(await rowsOf(b, "first_duel")).toBe(1);
+  });
+
+  test("verifying Sprint runs logs first_sprint once", async () => {
+    const a = await makeUser(db, "alice");
+    await verifyRun(a);
+    expect(await rowsOf(a, "first_sprint")).toBe(1);
+    await verifyRun(a);
+    expect(await rowsOf(a, "first_sprint")).toBe(1);
+  });
+});
