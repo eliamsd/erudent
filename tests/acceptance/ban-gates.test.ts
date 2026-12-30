@@ -186,6 +186,7 @@ describe("grants", () => {
       { proname: "get_player_place", anon: true, authd: true },
       { proname: "join_friend_match", anon: false, authd: true },
       { proname: "join_queue", anon: false, authd: true },
+      { proname: "join_queue", anon: false, authd: true },
     ]);
   });
 });
