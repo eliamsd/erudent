@@ -65,6 +65,8 @@ export default function MatchRoom({ matchId, header, footer }: { matchId: string
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const slotRef = useRef<Slot>("A");
   slotRef.current = slot;
+  /** Set once a third tab switch forfeits the duel; later focus and paste reports are skipped. */
+  const forfeitedRef = useRef(false);
 
   const refresh = useCallback(async () => {
     const before = Date.now();
@@ -141,12 +143,16 @@ export default function MatchRoom({ matchId, header, footer }: { matchId: string
     if (!focusMode || phase !== "live") return;
     let lastReport = 0;
     const report = async () => {
+      if (forfeitedRef.current) return;
       if (Date.now() - lastReport < 1500) return; // blur + hidden fire together
       lastReport = Date.now();
       const r = await api.focusEvent(sb, matchId, slotRef.current).catch(() => null);
-      if (r?.status === "warning") setNotice("Focus mode: you left the match. Next time, you lose the question on screen.");
-      if (r?.status === "forfeited_question") setNotice(`You left again. Question ${r.slot} is forfeited.`);
-      if (r?.status === "flagged") setNotice("You left the match again. This match has been flagged.");
+      if (r?.status === "warning" && typeof r.strikes === "number" && r.strikes >= 1 && r.strikes <= 2) {
+        setNotice(`Focus mode: you left the match (warning ${r.strikes} of 2). A third time forfeits the duel.`);
+      } else if (r?.status === "forfeited") {
+        forfeitedRef.current = true;
+        setNotice("You left the match a third time. The duel is forfeited.");
+      }
       refresh();
     };
     const onVisibility = () => document.visibilityState === "hidden" && report();
@@ -221,6 +227,19 @@ export default function MatchRoom({ matchId, header, footer }: { matchId: string
     }
   }
 
+  /** Focus mode: pasting is always blocked; a paste on an open question is reported and locks it. */
+  function onPaste(e: React.ClipboardEvent<HTMLInputElement>) {
+    e.preventDefault();
+    if (!focusMode || phase !== "live" || answered.has(slot) || submitting || forfeitedRef.current) return;
+    api.reportPaste(sb, matchId, slot).then((r) => {
+      if (r.status === "locked") {
+        setNotice("Pasting isn't allowed. That question is locked as wrong.");
+        setInput("");
+        refresh();
+      }
+    }).catch(() => {});
+  }
+
   async function forfeitDuel() {
     try {
       const r = await api.forfeitMatch(sb, matchId);
@@ -291,8 +310,8 @@ export default function MatchRoom({ matchId, header, footer }: { matchId: string
         {focusMode && (
           <div className="mt-8 flex max-w-[440px] flex-col items-center gap-4 border-t border-line pt-6">
             <p className="text-[14px] leading-[21px] text-text-muted">
-              <span className="font-semibold text-text">Focus mode is on.</span> Leaving this tab once is a warning. The second time, you lose the problem on
-              screen.
+              <span className="font-semibold text-text">Focus mode is on.</span> Leaving this tab twice gets a warning each time. The third time, you
+              forfeit the duel.
             </p>
             <button type="button" onClick={toggleFocusView} className={secondary}>
               Go fullscreen
@@ -405,6 +424,7 @@ export default function MatchRoom({ matchId, header, footer }: { matchId: string
                   <input
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
+                    onPaste={onPaste}
                     inputMode="text"
                     autoComplete="off"
                     autoFocus

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { api, friendlyError } from "@/lib/erudent";
+import { api, BannedError, friendlyError } from "@/lib/erudent";
 import { useFriendGame } from "@/lib/useFriendGame";
 import QueueWarmup from "@/components/QueueWarmup";
 
@@ -67,6 +67,12 @@ export default function Lobby() {
       } catch (e) {
         setError(friendlyError(e));
         setSearching(false);
+        // No end date on the error: look the ban up so the notice can say when it ends.
+        if (e instanceof BannedError && !e.permanent && !e.endsAt) {
+          api.myBan(sb).then((ban) => {
+            if (ban) setError(friendlyError(new BannedError(ban.endsAt ?? "permanent")));
+          }).catch(() => {});
+        }
         return;
       }
       if (!stopped) timer = setTimeout(tick, POLL_MS);
