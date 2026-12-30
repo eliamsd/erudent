@@ -56,11 +56,44 @@ Each draft is upserted on `notion_id = "file:<id>"`. Re-running the import updat
 
 Each draft becomes one row in `public.questions`:
 
-- `pool` is `practice`, `discipline` is `medicine` and `active` is `false`.
+- `pool` is the draft's validated `pool` (`practice` by default), `discipline` is `medicine` and `active` is `false`.
 - `choices` goes to `questions.choices` (jsonb array).
 - `subtopic` goes to `questions.subtopic`, and `topic` to `questions.topic`.
 - `answer` is stored **1-based** as text (`answer + 1`, so `0` becomes `"1"`), which is what the multiple-choice answer trigger expects. The JSON stays 0-based.
 - `section` is validated but not stored. It can be derived from the subtopic with `getTopicPath`.
+
+## Ranked drafts
+
+`--file` can also import drafts for the ranked pool. Three optional fields control this:
+
+| Field    | Type   | Rules |
+| -------- | ------ | ----- |
+| `pool`   | string | `"practice"` or `"ranked"`. Defaults to `"practice"` when missing. Any other value is rejected. |
+| `source` | string | Required when `pool` is `"ranked"`. Must be an `https://` URL whose hostname is one of these hosts or a subdomain of one: `nih.gov`, `ncbi.nlm.nih.gov`, `cdc.gov`, `openstax.org`, `medlineplus.gov`. Lookalikes such as `evilnih.gov` or `nih.gov.evil.com` are rejected. |
+| `check`  | object | Required when `pool` is `"ranked"`: `{ "solved_without_key": true, "agrees": true, "source_supports": true, "date": "YYYY-MM-DD" }`. Each flag must be exactly `true`, and `date` must be a real YYYY-MM-DD date. |
+
+Ranked items must still pass every other draft rule, including `active: false`. If any item is bad, the script prints each problem with that item's id, exits 1 and writes nothing. Drafts import with `active = false` and `pool` set to the validated value. `source` and `check` are validated only. They are never stored in the database. On practice items they are ignored.
+
+Example ranked item:
+
+```json
+{
+  "id": "bb-organ-lv-aorta",
+  "discipline": "medicine",
+  "section": "bio-biochem",
+  "topic": "organ-systems",
+  "subtopic": "cardiovascular-system",
+  "tier": 2,
+  "prompt": "Which chamber of the heart pumps blood into the aorta?",
+  "choices": ["Right atrium", "Right ventricle", "Left atrium", "Left ventricle"],
+  "answer": 3,
+  "solution": "The left ventricle ejects oxygenated blood into the aorta.",
+  "active": false,
+  "pool": "ranked",
+  "source": "https://www.ncbi.nlm.nih.gov/books/NBK537337/",
+  "check": { "solved_without_key": true, "agrees": true, "source_supports": true, "date": "2026-12-01" }
+}
+```
 
 ## Verification log
 
