@@ -124,3 +124,120 @@ describe("server-side first events", () => {
     expect(await rowsOf(a, "first_sprint")).toBe(1);
   });
 });
+
+describe("launch_metrics", () => {
+  type Metrics = {
+    total_signups: number;
+    signups_per_day: { day: string; count: number }[];
+    first_duel_share: number | string | null;
+    first_sprint_share: number | string | null;
+    d1_retention: number | string | null;
+    d7_retention: number | string | null;
+    d30_retention: number | string | null;
+  };
+
+  const metrics = async (): Promise<Metrics> => {
+    const m = (await db.query<{ m: Metrics | string }>(`select public.launch_metrics() as m`)).rows[0].m;
+    return typeof m === "string" ? JSON.parse(m) : m;
+  };
+
+  // Event `daysAgo` UTC days before today, at UTC wall time `time`.
+  const ev = (uid: string, name: string, daysAgo: number, time = "12:00:00") =>
+    db.query(
+      `insert into events (user_id, name, created_at)
+       values ($1, $2, (((now() at time zone 'utc')::date - $3::int) + $4::time) at time zone 'utc')`,
+      [uid, name, daysAgo, time],
+    );
+
+  const dayStr = async (daysAgo: number) =>
+    (
+      await db.query<{ d: string }>(`select to_char((now() at time zone 'utc')::date - $1::int, 'YYYY-MM-DD') as d`, [
+        daysAgo,
+      ])
+    ).rows[0].d;
+
+  const num = (v: number | string | null) => (v === null ? null : Number(v));
+
+  test("seeded cohort gives exact numbers", async () => {
+    const ids: string[] = [];
+    for (const n of ["annie", "benny", "catty", "danny", "evely", "fayee", "gusty"]) ids.push(await makeUser(db, n));
+    const [ann, ben, cat, dan, eve, fay, gus] = ids;
+
+    // ann: 35 days old, visits D1, D7 and D30 exactly.
+    await ev(ann, "signup", 35);
+    await ev(ann, "visit", 34);
+    await ev(ann, "visit", 28);
+    await ev(ann, "visit", 5);
+    await ev(ann, "first_duel", 35);
+
+    // ben: 35 days old, signs up 23:59 UTC; visits D2 at 00:00:30 (not D1), D6, D8, D29, D31.
+    await ev(ben, "signup", 35, "23:59:00");
+    await ev(ben, "visit", 33, "00:00:30");
+    await ev(ben, "visit", 29);
+    await ev(ben, "visit", 27);
+    await ev(ben, "visit", 6);
+    await ev(ben, "visit", 4);
+    await ev(ben, "first_sprint", 30);
+
+    // cat: 10 days old (too young for D30), visits D1 at 23:59:59 and D7.
+    await ev(cat, "signup", 10, "00:00:10");
+    await ev(cat, "visit", 9, "23:59:59");
+    await ev(cat, "visit", 3);
+    await ev(cat, "first_duel", 9);
+    await ev(cat, "first_sprint", 9);
+
+    // dan: exactly 7 days old (eligible for D7), visits only on D6.
+    await ev(dan, "signup", 7);
+    await ev(dan, "visit", 1);
+
+    // eve: 6 days old (not eligible for D7), visits on D6 = today.
+    await ev(eve, "signup", 6);
+    await ev(eve, "visit", 0);
+
+    // fay: signed up today, not eligible for anything.
+    await ev(fay, "signup", 0);
+
+    // gus: events but no signup, ignored.
+    await ev(gus, "first_duel", 20);
+    await ev(gus, "first_sprint", 20);
+    await ev(gus, "visit", 19);
+
+    const m = await metrics();
+    expect(Number(m.total_signups)).toBe(6);
+    expect(m.signups_per_day.map((r) => ({ day: String(r.day), count: Number(r.count) }))).toEqual([
+      { day: await dayStr(35), count: 2 },
+      { day: await dayStr(10), count: 1 },
+      { day: await dayStr(7), count: 1 },
+      { day: await dayStr(6), count: 1 },
+      { day: await dayStr(0), count: 1 },
+    ]);
+    // first_duel: ann, cat. first_sprint: ben, cat. gus ignored.
+    expect(num(m.first_duel_share)).toBeCloseTo(2 / 6, 4);
+    expect(num(m.first_sprint_share)).toBeCloseTo(2 / 6, 4);
+    // D1: eligible ann, ben, cat, dan, eve; hits ann, cat.
+    expect(num(m.d1_retention)).toBeCloseTo(2 / 5, 4);
+    // D7: eligible ann, ben, cat, dan; hits ann, cat.
+    expect(num(m.d7_retention)).toBeCloseTo(2 / 4, 4);
+    // D30: eligible ann, ben; hits ann.
+    expect(num(m.d30_retention)).toBeCloseTo(1 / 2, 4);
+  });
+
+  test("empty table: zero signups, null shares and retention", async () => {
+    const m = await metrics();
+    expect(Number(m.total_signups)).toBe(0);
+    expect(m.signups_per_day).toEqual([]);
+    expect(m.first_duel_share).toBeNull();
+    expect(m.first_sprint_share).toBeNull();
+    expect(m.d1_retention).toBeNull();
+    expect(m.d7_retention).toBeNull();
+    expect(m.d30_retention).toBeNull();
+  });
+
+  test("anon and authenticated get permission denied", async () => {
+    const a = await makeUser(db, "alice");
+    for (const uid of [null, a]) {
+      const err = await errorOf(asUser(db, uid, `select public.launch_metrics()`));
+      expect(err?.message).toMatch(/permission denied/i);
+    }
+  });
+});
