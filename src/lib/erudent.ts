@@ -76,7 +76,29 @@ export type SubmitResult = {
   correct?: boolean;
 };
 
-export type FocusResult = { status: "warning" | "forfeited_question" | "flagged" | "ignored"; slot?: Slot };
+/** focus_event: strikes 1 and 2 are warnings; the third forfeits the whole match. */
+export type FocusResult = { status: "warning" | "forfeited" | "ignored"; strikes?: number };
+
+/** report_paste: "locked" means that question now counts as answered wrong. */
+export type PasteResult = { status: "locked" | "already_answered" | "ignored"; slot?: Slot };
+
+/** my_ban: your current ban. endsAt is null when the ban is permanent. */
+export type MyBan = { startsAt: string; endsAt: string | null; flagCount: number };
+
+/**
+ * A queue or friend-duel call refused because you're banned. The server's DETAIL is the ban's
+ * end (UTC ISO) or "permanent"; anything else leaves the end unknown.
+ */
+export class BannedError extends Error {
+  readonly permanent: boolean;
+  readonly endsAt: string | null;
+  constructor(details?: string | null) {
+    super("banned");
+    this.name = "BannedError";
+    this.permanent = details === "permanent";
+    this.endsAt = !this.permanent && details && !Number.isNaN(new Date(details).getTime()) ? details : null;
+  }
+}
 
 export type LeaderboardRow = {
   place: number;
@@ -267,7 +289,10 @@ export type SprintRunsPage = { runs: SprintHistoryRun[]; cursor: string | null }
 
 async function call<T>(sb: SupabaseClient, fn: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await sb.rpc(fn, args);
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (/\bbanned\b/.test(error.message)) throw new BannedError(error.details);
+    throw new Error(error.message);
+  }
   return data as T;
 }
 
@@ -298,6 +323,11 @@ export const api = {
     call<SubmitResult>(sb, "submit_answer", { p_match: id, p_slot: slot, p_answer: answer }),
   focusEvent: (sb: SupabaseClient, id: string, slot: Slot) =>
     call<FocusResult>(sb, "focus_event", { p_match: id, p_slot: slot }),
+  /** Focus mode. A paste into the answer box locks that question as wrong. */
+  reportPaste: (sb: SupabaseClient, id: string, slot: Slot) =>
+    call<PasteResult>(sb, "report_paste", { p_match: id, p_slot: slot }),
+  /** Signed in. Your current ban, or null if you aren't banned. */
+  myBan: (sb: SupabaseClient) => call<MyBan | null>(sb, "my_ban"),
   heartbeat: (sb: SupabaseClient, id: string) => call<string>(sb, "heartbeat", { p_match: id }),
   claimForfeit: (sb: SupabaseClient, id: string) => call<{ status: string }>(sb, "claim_forfeit", { p_match: id }),
   /** Give up: a loss for you, a win for the opponent, Elo as usual. Countdown included. */
@@ -397,8 +427,20 @@ export const api = {
 
 /** Turns database error codes into words a player understands. */
 export function friendlyError(e: unknown): string {
+  if (e instanceof BannedError) {
+    if (e.permanent) return "You're banned from duels permanently.";
+    if (e.endsAt) {
+      const end = new Date(e.endsAt);
+      if (end.getTime() <= Date.now()) return "Your ban has ended. Try again.";
+      const date = end.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+      return `You're banned from duels until ${date}.`;
+    }
+    return "You're banned from duels right now.";
+  }
   const msg = e instanceof Error ? e.message : String(e);
   const known: Record<string, string> = {
+    // First: no other code should catch "banned".
+    banned: "You're banned from duels right now.",
     too_young: "You need to be 13 or older to play.",
     ...USERNAME_MESSAGES,
     needs_rename: "Pick a new username first.",
