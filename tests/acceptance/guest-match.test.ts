@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
 import { answerKeysIn, asUser, createDb, makeUser, seedQuestions, type Db } from "../db/harness";
 
-// Guest matches: anon RPCs guest_start / guest_answer / guest_finish. Practice pool (math, active) only.
+// Guest matches: service_role-only RPCs guest_start / guest_answer / guest_finish. Practice pool (math, active) only.
 // Rate limit: 10 guest_start per ip_hash per hour.
 
 let db: Db;
@@ -22,7 +22,10 @@ beforeEach(async () => {
 
 async function anon<T = unknown>(fn: string, args: unknown[]): Promise<T> {
   const ph = args.map((_, i) => `$${i + 1}`).join(", ");
-  const rows = await asUser<{ v: T }>(db, null, `select public.${fn}(${ph}) as v`, args);
+  const rows = await db.transaction(async (tx) => {
+    await tx.exec("set local role service_role");
+    return (await tx.query<{ v: T }>(`select public.${fn}(${ph}) as v`, args)).rows;
+  });
   return rows[0].v;
 }
 const start = (ip = IP, s = SESS) => anon<Start>("guest_start", [ip, s]);
@@ -193,7 +196,7 @@ describe("isolation and security", () => {
     expect(names).not.toContain("ip_hash");
   });
 
-  test("RPCs are security definer, pinned search_path, executable by anon; purge is private", async () => {
+  test("RPCs are security definer, pinned search_path, not executable by anon; purge is private", async () => {
     const fns = await db.query<{ proname: string; prosecdef: boolean; proconfig: string[] | null; anon: boolean }>(
       `select p.proname, p.prosecdef, p.proconfig, has_function_privilege('anon', p.oid, 'execute') as anon
          from pg_proc p where p.pronamespace = 'public'::regnamespace
@@ -203,7 +206,7 @@ describe("isolation and security", () => {
     for (const f of fns.rows) {
       expect(f.prosecdef).toBe(true);
       expect((f.proconfig ?? []).some((c) => c.startsWith("search_path="))).toBe(true);
-      expect(f.anon).toBe(true);
+      expect(f.anon).toBe(false);
     }
     const purge = await db.query<{ anon: boolean }>(
       `select has_function_privilege('anon', 'private.purge_guest()', 'execute') as anon`,
