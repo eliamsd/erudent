@@ -111,7 +111,7 @@ describe("homepage", () => {
     expect(src).not.toContain("Math first. Code, medicine and physics next.");
     expect(src).not.toContain('title: "Erudent — ranked math duels"');
     expect(src).toContain("Coming soon");
-    expect(src).toContain("mountain-hero.jpg");
+    expect(src).toContain("mountain-hero-red.jpg");
     expect(src).toContain("Rank among the sharpest minds.");
     expect(src).toContain("Play now");
   });

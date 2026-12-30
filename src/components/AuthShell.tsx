@@ -14,7 +14,7 @@ export default function AuthShell({ children, aside }: { children: ReactNode; as
       data-theme="dark"
       className="relative isolate flex min-h-svh flex-col overflow-hidden bg-bg font-ui text-[17px] leading-[26px] text-text"
     >
-      <Image src="/images/mountain-hero.jpg" alt="" fill priority sizes="100vw" className="-z-10 object-cover object-[50%_30%]" />
+      <Image src="/images/mountain-hero-red.jpg" alt="" fill priority sizes="100vw" className="-z-10 object-cover object-[50%_30%]" />
       <div aria-hidden="true" className="absolute inset-x-0 top-0 -z-10 h-40 bg-linear-to-b from-bg/80 to-transparent" />
       <div
         aria-hidden="true"

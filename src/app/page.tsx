@@ -38,7 +38,7 @@ export default async function Home() {
       className="relative isolate flex min-h-svh flex-col overflow-hidden bg-bg font-ui text-[17px] leading-[26px] text-text"
     >
       <Image
-        src="/images/mountain-hero.jpg"
+        src="/images/mountain-hero-red.jpg"
         alt=""
         fill
         priority

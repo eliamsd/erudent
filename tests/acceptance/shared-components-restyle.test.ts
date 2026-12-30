@@ -124,7 +124,7 @@ describe("AuthShell", () => {
   test("shell keeps the dark theme, photo, home link and aside", () => {
     const out = render("components/AuthShell.tsx", "default", { aside: "ASIDE" }, "PANEL");
     expect(out).toContain('data-theme="dark"');
-    expect(out).toContain("/images/mountain-hero.jpg");
+    expect(out).toContain("/images/mountain-hero-red.jpg");
     expect(out).toContain('href="/"');
     expect(out).toContain("ASIDE");
   });
