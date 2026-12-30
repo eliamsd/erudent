@@ -16,7 +16,7 @@ const navLink = "inline-flex min-h-11 items-center text-[15px] font-medium text-
 const primary =
   "mt-8 inline-flex h-[46px] items-center rounded-(--radius-md) bg-text px-6 text-[15px] font-semibold text-bg hover:bg-text/90";
 
-/** Open to everyone: signed-in players go straight to /play, visitors sign in first. */
+/** Open to everyone: signed-in players go straight to /play, visitors try a guest round at /try. */
 async function signedIn() {
   const supabase = await createClient();
   const {
@@ -28,6 +28,8 @@ async function signedIn() {
 export default async function Home() {
   const user = await signedIn();
   const playHref = user ? "/play" : "/login?next=/play";
+  // Visitors try a short guest round first; players go straight to the lobby.
+  const playNowHref = user ? "/play" : "/try";
 
   return (
     // Always dark: the copy sits on a night photograph in either theme.
@@ -76,7 +78,7 @@ export default async function Home() {
           <p className="mt-[22px] max-w-[480px] text-[18px] leading-7 tracking-[-0.01em] text-[#b3afa6]">
             Timed 1v1 duels on competition problems. One global rank.
           </p>
-          <Link href={playHref} className={primary}>
+          <Link href={playNowHref} className={primary}>
             Play now
           </Link>
         </div>
