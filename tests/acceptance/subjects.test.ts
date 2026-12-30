@@ -35,15 +35,15 @@ describe("subjects module", () => {
     flags("", "");
     expect(typeof s.getSubjects).toBe("function");
     const list = s.getSubjects() as { id: string; name: string }[];
-    expect(list.map((x) => x.id)).toEqual(["math", "code", "medicine", "physics"]);
-    expect(list.map((x) => x.name)).toEqual(["Math", "Code", "Medicine", "Physics"]);
+    expect(list.map((x) => x.id)).toEqual(["math", "code"]);
+    expect(list.map((x) => x.name)).toEqual(["Math", "Code"]);
   });
 
   test.each([
-    ["", "", { math: "live", code: "soon", medicine: "soon", physics: "soon" }],
-    ["true", "", { math: "live", code: "live", medicine: "soon", physics: "soon" }],
-    ["", "1", { math: "live", code: "soon", medicine: "live", physics: "soon" }],
-    ["1", "true", { math: "live", code: "live", medicine: "live", physics: "soon" }],
+    ["", "", { math: "live", code: "soon" }],
+    ["true", "", { math: "live", code: "live" }],
+    ["", "1", { math: "live", code: "soon" }],
+    ["1", "true", { math: "live", code: "live" }],
   ])("code=%j medicine=%j", (code, med, expected) => {
     flags(code, med);
     expect(typeof s.getSubjects).toBe("function");
@@ -80,11 +80,11 @@ describe("metadata and footer from live subjects", () => {
     flags("true", "true");
     const t = s.siteTitle().toLowerCase();
     expect(s.siteTitle().startsWith("Erudent")).toBe(true);
-    for (const n of ["math", "code", "medicine"]) expect(t).toContain(n);
-    expect(t).not.toContain("physics");
+    for (const n of ["math", "code"]) expect(t).toContain(n);
+    for (const n of ["medicine", "physics"]) expect(t).not.toContain(n);
     const d = s.siteDescription().toLowerCase();
-    for (const n of ["math", "code", "medicine"]) expect(d).toContain(n);
-    expect(d).not.toContain("physics");
+    for (const n of ["math", "code"]) expect(d).toContain(n);
+    for (const n of ["medicine", "physics"]) expect(d).not.toContain(n);
 
     flags("", "");
     expect(s.siteDescription().toLowerCase()).toContain("math");
@@ -98,7 +98,8 @@ describe("metadata and footer from live subjects", () => {
     expect(off.toLowerCase()).toContain("math");
     flags("true", "true");
     const on = s.footerLine() as string;
-    for (const n of ["math", "code", "medicine", "physics"]) expect(on.toLowerCase()).toContain(n);
+    for (const n of ["math", "code"]) expect(on.toLowerCase()).toContain(n);
+    for (const n of ["medicine", "physics"]) expect(on.toLowerCase()).not.toContain(n);
     expect(on).not.toBe(off);
   });
 });

@@ -8,32 +8,42 @@ function flags(code: string, med: string) {
   vi.stubEnv("NEXT_PUBLIC_FEATURE_MEDICINE", med);
 }
 
+function expectNoMedicineOrPhysics() {
+  for (const text of [siteTitle(), siteDescription(), footerLine()]) {
+    expect(text).not.toMatch(/medicine|physics/i);
+  }
+}
+
 describe("subjects", () => {
   test("defaults: only math live", () => {
     flags("", "");
+    expect(getSubjects().map((s) => s.id)).toEqual(["math", "code"]);
     expect(getSubjects().filter((s) => s.status === "live").map((s) => s.id)).toEqual(["math"]);
     expect(siteTitle()).toBe("Erudent — ranked math duels");
-    expect(footerLine()).toBe("Math first. Code, medicine and physics next.");
+    expect(footerLine()).toBe("Math first. Code next.");
+    expectNoMedicineOrPhysics();
   });
 
   test("code on, medicine off", () => {
     flags("true", "");
     expect(siteTitle()).toBe("Erudent — ranked math and code duels");
-    expect(siteDescription()).not.toMatch(/medicine|physics/i);
-    expect(footerLine()).toBe("Math and code live. Medicine and physics next.");
+    expect(footerLine()).toBe("Math and code live.");
+    expectNoMedicineOrPhysics();
   });
 
-  test("code off, medicine on", () => {
+  test("code off, medicine on: same as defaults", () => {
     flags("", "1");
-    expect(siteTitle()).toBe("Erudent — ranked math and medicine duels");
-    expect(siteDescription()).not.toMatch(/code|physics/i);
+    expect(siteTitle()).toBe("Erudent — ranked math duels");
+    expect(footerLine()).toBe("Math first. Code next.");
+    expect(siteDescription()).not.toMatch(/code/i);
+    expectNoMedicineOrPhysics();
   });
 
-  test("both on", () => {
+  test("both on: same as code on", () => {
     flags("1", "true");
-    expect(siteTitle()).toBe("Erudent — ranked math, code and medicine duels");
-    expect(footerLine()).toBe("Math, code and medicine live. Physics next.");
-    expect(siteDescription()).not.toMatch(/physics/i);
+    expect(siteTitle()).toBe("Erudent — ranked math and code duels");
+    expect(footerLine()).toBe("Math and code live.");
+    expectNoMedicineOrPhysics();
   });
 
   test("isCodeEnabled parsing", () => {
