@@ -1,7 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import { answerKeysIn, asUser, createDb, makeUser, seedQuestions, type Db } from "./harness";
 
-// Guest matches: anon RPCs guest_start / guest_answer / guest_finish over the active math practice
+// Guest matches: service_role-only RPCs guest_start / guest_answer / guest_finish over the active math practice
 // pool. 10 guest_start per ip_hash per hour (rate_limited after that). No ranked writes.
 
 let db: Db;
@@ -16,14 +17,17 @@ type Start = { match_id: string; questions: { idx: number; prompt: string; choic
 type Answer = { status: string; correct?: boolean; answer?: string };
 type Finish = { score: number; total_ms: number; compared_to: number; beat_pct: number | null };
 
-async function anon<T>(fn: string, args: unknown[]): Promise<T> {
+async function service<T>(fn: string, args: unknown[]): Promise<T> {
   const ph = args.map((_, i) => `$${i + 1}`).join(", ");
-  const rows = await asUser<{ v: T }>(db, null, `select public.${fn}(${ph}) as v`, args);
+  const rows = await db.transaction(async (tx) => {
+    await tx.exec("set local role service_role");
+    return (await tx.query<{ v: T }>(`select public.${fn}(${ph}) as v`, args)).rows;
+  });
   return rows[0].v;
 }
-const guestStart = (ip: string, s: string) => anon<Start>("guest_start", [ip, s]);
-const guestAnswer = (m: string, s: string, idx: number, a: string) => anon<Answer>("guest_answer", [m, s, idx, a]);
-const guestFinish = (m: string, s: string) => anon<Finish>("guest_finish", [m, s]);
+const guestStart = (ip: string, s: string) => service<Start>("guest_start", [ip, s]);
+const guestAnswer = (m: string, s: string, idx: number, a: string) => service<Answer>("guest_answer", [m, s, idx, a]);
+const guestFinish = (m: string, s: string) => service<Finish>("guest_finish", [m, s]);
 
 async function keyAt(m: string, idx: number) {
   const r = await db.query<{ answer: string }>(
@@ -98,5 +102,14 @@ describe("guest match", () => {
     for (let i = 0; i < 3; i++) await guestAnswer(match_id, "s", i, await keyAt(match_id, i));
     await guestFinish(match_id, "s");
     expect(await snap()).toEqual(before);
+  });
+
+  test("anon and authenticated get permission denied on all three functions", async () => {
+    const id = randomUUID();
+    for (const uid of [null, randomUUID()]) {
+      await expect(asUser(db, uid, `select public.guest_start($1, $2)`, ["ip", "s"])).rejects.toThrow(/permission denied/);
+      await expect(asUser(db, uid, `select public.guest_answer($1::uuid, $2, $3::int, $4)`, [id, "s", 0, "1"])).rejects.toThrow(/permission denied/);
+      await expect(asUser(db, uid, `select public.guest_finish($1::uuid, $2)`, [id, "s"])).rejects.toThrow(/permission denied/);
+    }
   });
 });

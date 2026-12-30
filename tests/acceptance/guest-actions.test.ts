@@ -51,6 +51,8 @@ const client = {
   },
 };
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => client }));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/supabase/service", () => ({ createServiceClient: () => client }));
 
 const redirect = vi.fn((to: string) => {
   throw new Error(`REDIRECT ${to}`);

@@ -21,6 +21,7 @@ export const GUEST_COOKIE_OPTIONS = { httpOnly: true, sameSite: "lax", secure: t
 
 export const GUEST_RATE_LIMITED_MESSAGE = "You've played a lot of guest rounds. Try again in an hour, or sign in to keep playing.";
 export const GUEST_GENERIC_MESSAGE = "Something went wrong. Please try again.";
+export const GUEST_UNAVAILABLE_MESSAGE = "Guest play isn't available right now.";
 
 /** HMAC-SHA256 hex of the IP, keyed with GUEST_IP_SALT (read at call time). */
 export function hashIp(ip: string, salt = process.env.GUEST_IP_SALT): string {
