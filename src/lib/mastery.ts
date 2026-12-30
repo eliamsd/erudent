@@ -1,7 +1,12 @@
 import { TIER_NAMES } from "@/lib/erudent";
 
 /** One get_mastery row: a player's answers to questions of one topic and tier (1–6). */
-export type MasteryRow = { topic: string; tier: number; attempted: number; correct: number };
+export type MasteryRow = { topic: string; tier: number; attempted: number; correct: number; discipline?: string };
+
+/** Rows of one discipline, in input order. Rows without a discipline count as math. */
+export function rowsForDiscipline(rows: MasteryRow[], discipline: string): MasteryRow[] {
+  return rows.filter((r) => (r.discipline ?? "math") === discipline);
+}
 
 /** The Notion Question Bank topics, in map order (clockwise from the top). */
 export const TOPICS = [

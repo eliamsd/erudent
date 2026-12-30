@@ -369,3 +369,129 @@ describe("reporting", () => {
     ).rejects.toThrow(/reports_player_needs_match/);
   });
 });
+
+describe("disciplines", () => {
+  async function addMedicine(perTier = 3) {
+    for (let t = 1; t <= 6; t++) {
+      for (let i = 1; i <= perTier; i++) {
+        await db.query(
+          `insert into questions (tier, topic, prompt, answer, solution, pool, discipline)
+           values ($1, 'Cardiology', $2, $3, 'because', 'practice', 'medicine')`,
+          [t, `Medicine tier ${t} #${i}`, String(7000 + t * 100 + i)],
+        );
+      }
+    }
+  }
+  const enableMedicine = () => db.query(`update disciplines set active = true where id = 'medicine'`);
+  const nextIn = (uid: string, d: string | null, tier: number | null = null) =>
+    rpc<Served>(db, uid, "next_practice_question", [tier, null, null, d]);
+  const submitIn = (uid: string, answer: string, d: string) => rpc<Result>(db, uid, "submit_practice_answer", [answer, d]);
+  const skipIn = (uid: string, d: string) => rpc<Result>(db, uid, "skip_practice_question", [d]);
+  const statsIn = (uid: string, d: string) => rpc<Stats>(db, uid, "practice_stats", [d]);
+  const disciplineOf = async (id: string) =>
+    (await db.query<{ discipline: string }>(`select discipline from questions where id = $1`, [id])).rows[0].discipline;
+  async function answerIn(uid: string, d: string) {
+    const r = await db.query<{ answer: string }>(
+      `select q.answer from practice_state s join questions q on q.id = s.current_question_id
+        where s.user_id = $1 and s.discipline = $2`,
+      [uid, d],
+    );
+    return r.rows[0].answer;
+  }
+  async function rowCounts(uid: string) {
+    const s = await db.query<{ n: number }>(`select count(*)::int as n from practice_state where user_id = $1`, [uid]);
+    const a = await db.query<{ n: number }>(`select count(*)::int as n from practice_attempts where user_id = $1`, [uid]);
+    return { state: s.rows[0].n, attempts: a.rows[0].n };
+  }
+
+  test("math is the default: the 3-arg call and an explicit 'math' share one state", async () => {
+    const uid = await makeUser(db, "alice");
+    const a = await next(uid, 2);
+    expect(await disciplineOf(a.question_id)).toBe("math");
+    expect((await nextIn(uid, "math", 2)).question_id).toBe(a.question_id);
+    expect(await submitIn(uid, await answerIn(uid, "math"), "math")).toMatchObject({ status: "ok", correct: true });
+    expect(await stats(uid)).toMatchObject({ attempted: 1, correct: 1, streak: 1 });
+    expect(await statsIn(uid, "math")).toMatchObject({ attempted: 1, correct: 1, streak: 1 });
+    expect(await rowCounts(uid)).toEqual({ state: 1, attempts: 1 });
+  });
+
+  test("a medicine request serves only medicine", async () => {
+    await enableMedicine();
+    await addMedicine();
+    const uid = await makeUser(db, "medic");
+    for (let i = 0; i < 6; i++) {
+      const q = await nextIn(uid, "medicine", i % 2 ? 2 : null);
+      expect(await disciplineOf(q.question_id)).toBe("medicine");
+      await skipIn(uid, "medicine");
+    }
+    const a = await db.query<{ discipline: string }>(`select distinct discipline from practice_attempts where user_id = $1`, [uid]);
+    expect(a.rows).toEqual([{ discipline: "medicine" }]);
+  });
+
+  test("disabled and unknown disciplines are refused before any write", async () => {
+    await addMedicine(); // medicine stays inactive
+    const uid = await makeUser(db, "newbie");
+    await expect(nextIn(uid, "medicine")).rejects.toThrow("discipline_disabled");
+    await expect(nextIn(uid, "code")).rejects.toThrow("discipline_disabled");
+    await expect(nextIn(uid, "law")).rejects.toThrow("invalid_discipline");
+    await expect(nextIn(uid, "")).rejects.toThrow("invalid_discipline");
+    await expect(nextIn(uid, " ")).rejects.toThrow("invalid_discipline");
+    await expect(nextIn(uid, null)).rejects.toThrow("invalid_discipline");
+    await expect(submitIn(uid, "1", "medicine")).rejects.toThrow("discipline_disabled");
+    await expect(skipIn(uid, "law")).rejects.toThrow("invalid_discipline");
+    await expect(statsIn(uid, "law")).rejects.toThrow("invalid_discipline");
+    expect(await statsIn(uid, "medicine")).toMatchObject({ attempted: 0, streak: 0 }); // read-only is allowed
+    expect(await rowCounts(uid)).toEqual({ state: 0, attempts: 0 });
+  });
+
+  test("a brand-new player in medicine starts fresh from their Elo tier", async () => {
+    await enableMedicine();
+    await addMedicine();
+    const uid = await makeUser(db, "fresh", 900);
+    expect(await nextIn(uid, "medicine")).toMatchObject({ tier: 3, auto: true, progress: 0.25 });
+    expect(await rowCounts(uid)).toEqual({ state: 1, attempts: 0 });
+    expect(await stats(uid)).toMatchObject({ attempted: 0, tier: null });
+  });
+
+  test("switching back and forth keeps each served question", async () => {
+    await enableMedicine();
+    await addMedicine();
+    const uid = await makeUser(db, "switcher");
+    const m = await next(uid, 2);
+    const d = await nextIn(uid, "medicine", 2);
+    expect(await disciplineOf(d.question_id)).toBe("medicine");
+    expect((await next(uid, 2)).question_id).toBe(m.question_id);
+    expect((await nextIn(uid, "medicine", 2)).question_id).toBe(d.question_id);
+    expect(await submitIn(uid, await answerIn(uid, "medicine"), "medicine")).toMatchObject({ correct: true });
+    expect((await next(uid, 2)).question_id).toBe(m.question_id);
+    expect(await rowCounts(uid)).toEqual({ state: 2, attempts: 1 });
+  });
+
+  test("medicine streak and tier moves leave math alone, and the reverse", async () => {
+    await enableMedicine();
+    await addMedicine();
+    const uid = await makeUser(db, "both", 900);
+    await answerRight(uid);
+    const mathServed = await next(uid);
+    const mathBefore = await stats(uid);
+
+    let last: Result = { status: "" };
+    for (let i = 0; i < 6; i++) {
+      await nextIn(uid, "medicine");
+      last = await submitIn(uid, await answerIn(uid, "medicine"), "medicine");
+    }
+    expect(last).toMatchObject({ correct: true, streak: 6, tier: 4 });
+    const again = await next(uid);
+    expect(again.question_id).toBe(mathServed.question_id);
+    expect(again.progress).toBe(mathServed.progress);
+    expect(await stats(uid)).toEqual(mathBefore);
+
+    const med = await statsIn(uid, "medicine");
+    expect(med).toMatchObject({ attempted: 6, correct: 6, streak: 6, tier: 4 });
+    await skip(uid);
+    await next(uid);
+    await skip(uid);
+    expect(await stats(uid)).toMatchObject({ attempted: 3, streak: 0 });
+    expect(await statsIn(uid, "medicine")).toEqual(med);
+  });
+});

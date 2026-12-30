@@ -182,3 +182,33 @@ describe("get_mastery", () => {
     expect(rows[0]).toMatchObject({ topic: "Algebra", tier: 1, attempted: 2, correct: 1 });
   });
 });
+
+describe("get_mastery per discipline", () => {
+  test("medicine practice shows only under 'medicine'; the default stays math", async () => {
+    await db.query(`update disciplines set active = true where id = 'medicine'`);
+    for (let i = 1; i <= 3; i++) {
+      await db.query(
+        `insert into questions (tier, topic, prompt, answer, solution, pool, discipline)
+         values (2, 'Cardiology', $1, $2, 'because', 'practice', 'medicine')`,
+        [`Medicine #${i}`, String(8000 + i)],
+      );
+    }
+    const a = await makeUser(db, "alice");
+    await practice(a, true);
+    await rpc(db, a, "next_practice_question", [2, null, null, "medicine"]);
+    const r = await db.query<{ answer: string }>(
+      `select q.answer from practice_state s join questions q on q.id = s.current_question_id
+        where s.user_id = $1 and s.discipline = 'medicine'`,
+      [a],
+    );
+    await rpc(db, a, "submit_practice_answer", [r.rows[0].answer, "medicine"]);
+
+    const math = [{ topic: "Algebra", tier: 1, attempted: 1, correct: 1 }];
+    expect(await mastery(a)).toEqual(math);
+    expect(await mastery(a, a)).toEqual(math);
+    expect(await asUser<Row>(db, a, `select * from public.get_mastery($1, 'math')`, [a])).toEqual(math);
+    expect(await asUser<Row>(db, a, `select * from public.get_mastery($1, 'medicine')`, [a])).toEqual([
+      { topic: "Cardiology", tier: 2, attempted: 1, correct: 1 },
+    ]);
+  });
+});
