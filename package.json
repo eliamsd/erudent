@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "e2e": "playwright test",
     "import-questions": "tsx --env-file=.env.local scripts/import-questions.ts",
     "validate-code": "tsx scripts/validate-code.ts",
     "local:start": "supabase start",
@@ -26,6 +27,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.15",
     "@eslint/eslintrc": "^3",
+    "@playwright/test": "1.58.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^22.20.5",
     "@types/omggif": "^1.0.5",
