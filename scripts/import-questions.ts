@@ -9,6 +9,8 @@
  *   npm run import-questions -- --dry    # just show what would happen
  *   npm run import-questions -- --bank practice   # only one bank (ranked | practice)
  *   npm run import-questions -- --file <path> [--dry]   # inactive drafts from a JSON file (see docs/medicine-section.md)
+ *     Each item may set pool ("practice" | "ranked", default "practice"). Ranked items also need
+ *     source (https URL on an allowed host) and check; neither is ever stored.
  *
  * Needs these in .env.local (server-only, never NEXT_PUBLIC_, never in Discord):
  *   NOTION_TOKEN, SUPABASE_SERVICE_ROLE_KEY, NEXT_PUBLIC_SUPABASE_URL
@@ -24,6 +26,7 @@ const BANKS = [
   { pool: "practice", name: "Practice Bank", dataSourceId: "23819bf1-ea0e-4c13-9513-699d244473f6" },
 ] as const;
 type Bank = (typeof BANKS)[number];
+const ALLOWED_SOURCE_HOSTS = ["nih.gov", "ncbi.nlm.nih.gov", "cdc.gov", "openstax.org", "medlineplus.gov"] as const;
 const bankArg = process.argv.includes("--bank") ? process.argv[process.argv.indexOf("--bank") + 1] : undefined;
 const NOTION_VERSION = "2025-09-03";
 const dry = process.argv.includes("--dry");
@@ -208,7 +211,33 @@ function draftProblems(d: Record<string, unknown>, seen: Set<string>): string[] 
     problems.push("answer must be a 0-based index into choices");
   if (!isValidSubtopicId(d.section, d.topic, d.subtopic))
     problems.push(`unknown section/topic/subtopic ${String(d.section)}/${String(d.topic)}/${String(d.subtopic)}`);
+  const pool = d.pool === undefined ? "practice" : d.pool;
+  if (pool !== "practice" && pool !== "ranked") problems.push(`pool must be "practice" or "ranked"`);
+  if (pool === "ranked") {
+    if (!isAllowedSource(d.source)) problems.push(`source must be an https URL on ${ALLOWED_SOURCE_HOSTS.join(", ")}`);
+    const c = d.check;
+    if (!c || typeof c !== "object" || Array.isArray(c)) problems.push("check must be an object");
+    else {
+      const chk = c as Record<string, unknown>;
+      for (const key of ["solved_without_key", "agrees", "source_supports"])
+        if (chk[key] !== true) problems.push(`check.${key} must be true`);
+      if (!(typeof chk.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(chk.date) && !Number.isNaN(Date.parse(chk.date))))
+        problems.push("check.date must be a YYYY-MM-DD date");
+    }
+  }
   return problems;
+}
+
+function isAllowedSource(source: unknown): boolean {
+  if (typeof source !== "string") return false;
+  let url: URL;
+  try {
+    url = new URL(source);
+  } catch {
+    return false;
+  }
+  const h = url.hostname;
+  return url.protocol === "https:" && ALLOWED_SOURCE_HOSTS.some((a) => h === a || h.endsWith(`.${a}`));
 }
 
 async function importFile(path: string) {
@@ -241,7 +270,7 @@ async function importFile(path: string) {
     const { error } = await supabase.from("questions").upsert(
       {
         notion_id: `file:${d.id}`,
-        pool: "practice",
+        pool: d.pool === "ranked" ? "ranked" : "practice",
         discipline: d.discipline,
         tier: d.tier,
         topic: d.topic,
