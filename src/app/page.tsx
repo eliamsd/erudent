@@ -3,9 +3,11 @@ import Image from "next/image";
 import Link from "next/link";
 import Mark from "@/components/Mark";
 import { createClient } from "@/lib/supabase/server";
+import { footerLine, getSubjects, siteDescription, siteTitle } from "@/lib/subjects";
 
 export const metadata: Metadata = {
-  title: "Erudent — ranked math duels",
+  title: siteTitle(),
+  description: siteDescription(),
 };
 
 const edge = "px-4 md:px-12";
@@ -80,9 +82,30 @@ export default async function Home() {
         </div>
       </main>
 
+      <section aria-labelledby="subjects-heading" className={`pb-12 ${edge}`}>
+        <h2 id="subjects-heading" className="font-mono text-[12px] leading-none tracking-[0.14em] text-text-muted">
+          SUBJECTS
+        </h2>
+        <ul className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-4">
+          {getSubjects().map((s) => (
+            <li
+              key={s.id}
+              className="flex items-center justify-between rounded-(--radius-md) border border-text/15 bg-bg/70 px-5 py-4"
+            >
+              <span className="text-[17px] font-semibold tracking-[-0.02em]">{s.name}</span>
+              <span
+                className={`font-mono text-[12px] leading-none tracking-[0.14em] ${s.status === "live" ? "text-text" : "text-text-muted"}`}
+              >
+                {s.status === "live" ? "Live" : "Coming soon"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <footer className={`flex flex-wrap justify-between gap-3 py-6 text-[13px] text-text-muted ${edge}`}>
         <span>playerudent.com</span>
-        <span>Math first. Code, medicine and physics next.</span>
+        <span>{footerLine()}</span>
       </footer>
     </div>
   );
