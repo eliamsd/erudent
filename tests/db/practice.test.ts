@@ -177,7 +177,7 @@ describe("answering", () => {
   test("invalid format doesn't use up the question", async () => {
     const uid = await makeUser(db, "alice");
     const q = await next(uid);
-    expect(await submit(uid, "0.5")).toEqual({ status: "invalid_format" });
+    expect(await submit(uid, "1e3")).toEqual({ status: "invalid_format" });
     expect(await submit(uid, "")).toEqual({ status: "invalid_format" });
     expect((await next(uid)).question_id).toBe(q.question_id);
     expect((await submit(uid, await servedAnswer(uid))).correct).toBe(true);
@@ -212,7 +212,7 @@ describe("answering", () => {
   test("revealed questions land in seen_questions, so ranked steers away from them", async () => {
     const uid = await makeUser(db, "alice");
     const q1 = await next(uid);
-    await submit(uid, "0.5"); // invalid: not revealed
+    await submit(uid, "1e3"); // invalid: not revealed
     let seen = await db.query<{ question_id: string }>(`select question_id from seen_questions where user_id = $1`, [uid]);
     expect(seen.rows).toEqual([]);
     await submit(uid, "1");
