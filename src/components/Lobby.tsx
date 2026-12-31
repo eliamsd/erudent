@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { api, BannedError, friendlyError } from "@/lib/erudent";
 import { useFriendGame } from "@/lib/useFriendGame";
+import { useSingleFlight } from "@/lib/single-flight";
 import QueueWarmup from "@/components/QueueWarmup";
+import { pressable } from "@/components/ui";
 
 const POLL_MS = 2000;
 /** How long "Opponent found" shows before the match opens. Matches start 5 s after they're made. */
@@ -14,10 +16,12 @@ const FOUND_HOLD_MS = 3000;
 
 const card = "min-w-0 rounded-(--radius-lg) border border-line bg-surface";
 const primary =
-  "inline-flex h-11 flex-none cursor-pointer items-center rounded-(--radius-md) bg-text px-[26px] text-[15px] font-semibold text-bg hover:bg-text/90 disabled:cursor-default disabled:opacity-40";
+  "inline-flex h-11 flex-none cursor-pointer items-center rounded-(--radius-md) bg-text px-[26px] text-[15px] font-semibold text-bg hover:bg-text/90 disabled:cursor-default disabled:opacity-40 " + pressable;
 const outline =
-  "inline-flex h-11 flex-none cursor-pointer items-center rounded-(--radius-md) border border-[#2c2c33] px-[18px] text-[15px] font-medium text-text hover:border-text-muted disabled:cursor-default disabled:opacity-40";
-const quiet = "inline-flex min-h-11 cursor-pointer items-center text-[14px] text-text-muted hover:text-text disabled:cursor-default disabled:opacity-40";
+  "inline-flex h-11 flex-none cursor-pointer items-center rounded-(--radius-md) border border-[#2c2c33] px-[18px] text-[15px] font-medium text-text hover:border-text-muted disabled:cursor-default disabled:opacity-40 " +
+  pressable;
+const quiet =
+  "inline-flex min-h-11 cursor-pointer items-center text-[14px] text-text-muted hover:text-text disabled:cursor-default disabled:opacity-40 " + pressable;
 const segment =
   "h-[30px] cursor-pointer rounded-[6px] px-3.5 text-[13px] font-medium text-text-muted aria-pressed:bg-text aria-pressed:text-bg disabled:cursor-default";
 const mono = "font-mono text-[12px] tracking-[0.04em] text-text-muted uppercase";
@@ -36,7 +40,7 @@ export default function Lobby() {
   /** The ranked match the queue returned, held for FOUND_HOLD_MS before opening it. */
   const [found, setFound] = useState<string | null>(null);
   const [foundLeft, setFoundLeft] = useState(0);
-  const { friendCode, createFriend, copy, copied, inviteLink, error, setError } = useFriendGame(sb);
+  const { friendCode, creating, createFriend, copy, copied, inviteLink, error, setError } = useFriendGame(sb);
   const [joinCode, setJoinCode] = useState("");
   const [mode, setMode] = useState<"ranked" | "unranked">("ranked");
   const queuedAt = useRef(0);
@@ -117,14 +121,23 @@ export default function Lobby() {
     await api.leaveQueue(sb).catch(() => {});
   }
 
-  async function joinFriend(e: React.FormEvent) {
-    e.preventDefault();
+  async function doJoin() {
     setError(null);
     try {
       router.push(`/match/${await api.joinFriendMatch(sb, joinCode)}`);
     } catch (err) {
       setError(friendlyError(err));
     }
+  }
+
+  // Single-flight: a double tap runs each action once; busy feeds aria-busy.
+  const find = useSingleFlight(startSearch);
+  const cancel = useSingleFlight(cancelSearch);
+  const join = useSingleFlight(doJoin);
+
+  function joinFriend(e: React.FormEvent) {
+    e.preventDefault();
+    void join.run();
   }
 
   // The switch locks while you're queued or holding a friend code, so neither is left running unseen.
@@ -162,14 +175,14 @@ export default function Lobby() {
                 {found ? `MATCH FOUND · STARTING IN ${Math.max(1, foundLeft)}` : `SEARCHING · ${clock(waitedSec)}`}
               </p>
               {!found && (
-                <button type="button" onClick={cancelSearch} className={quiet}>
+                <button type="button" onClick={() => void cancel.run()} aria-busy={cancel.busy} className={quiet}>
                   Cancel
                 </button>
               )}
             </div>
           ) : (
-            <button type="button" onClick={startSearch} className={primary}>
-              Find match
+            <button type="button" onClick={() => void find.run()} aria-busy={find.busy} className={primary}>
+              {find.busy ? "Finding match" : "Find match"}
             </button>
           )
         ) : friendCode ? (
@@ -178,16 +191,16 @@ export default function Lobby() {
               <span className="sr-only">Your code </span>
               {friendCode.code}
             </p>
-            <button type="button" onClick={() => copy("link", inviteLink)} className={quiet}>
+            <button type="button" onClick={() => void copy("link", inviteLink)} className={quiet}>
               {copied === "link" ? "Link copied" : "Copy link"}
             </button>
-            <button type="button" onClick={() => copy("code", friendCode.code)} className={quiet}>
+            <button type="button" onClick={() => void copy("code", friendCode.code)} className={quiet}>
               {copied === "code" ? "Code copied" : "Copy code"}
             </button>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={createFriend} className={primary}>
+            <button type="button" onClick={() => void createFriend()} aria-busy={creating} className={primary}>
               Create a game
             </button>
             <form onSubmit={joinFriend} className="flex gap-2">
@@ -202,7 +215,7 @@ export default function Lobby() {
                 spellCheck={false}
                 className="h-11 w-[7.5rem] min-w-0 rounded-(--radius-md) border border-line bg-bg px-3.5 font-mono text-[15px] tracking-[0.12em] text-text uppercase tabular-nums placeholder:font-sans placeholder:tracking-normal placeholder:text-text-muted placeholder:normal-case"
               />
-              <button disabled={joinCode.length !== 6} className={outline}>
+              <button disabled={joinCode.length !== 6} aria-busy={join.busy} className={outline}>
                 Join
               </button>
             </form>
