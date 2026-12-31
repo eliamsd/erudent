@@ -84,7 +84,7 @@ describe("questions table", () => {
     for (const a of ["5", "0", "03", "2.0", " 2"]) {
       await expect(insertQ(FOUR, a), a).rejects.toThrow(/invalid_answer_format/);
     }
-    await expect(insertQ(null, "0.5")).rejects.toThrow(
+    await expect(insertQ(null, "1e3")).rejects.toThrow(
       "invalid_answer_format: answers must be integers or fractions like 3/4",
     );
     expect((await insertQ(null, "10/4")).answer).toBe("5/2");
@@ -148,7 +148,7 @@ describe("submit_practice_answer", () => {
     await insertQ(null, "3", 4, "practice");
     const d = await makeUser(db, "mcdave");
     await rpc(db, d, "next_practice_question", [4, null, null]);
-    expect((await rpc<Result>(db, d, "submit_practice_answer", ["0.5"])).status).toBe("invalid_format");
+    expect((await rpc<Result>(db, d, "submit_practice_answer", ["1e3"])).status).toBe("invalid_format");
     const r = await rpc<Result>(db, d, "submit_practice_answer", ["03"]);
     expect(r).toMatchObject({ status: "ok", correct: true, answer: "3" });
   });

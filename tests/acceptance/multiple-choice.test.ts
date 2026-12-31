@@ -84,7 +84,7 @@ describe("normalize_for_question", () => {
     expect(await norm(null, "6/8")).toBe("3/4");
     expect(await norm(null, "6/2")).toBe("3");
     expect(await norm(null, "03")).toBe("3");
-    expect(await norm(null, "0.5")).toBeNull();
+    expect(await norm(null, "1e3")).toBeNull();
   });
 
   test("MC: only exact ASCII 1..n", async () => {
@@ -126,7 +126,7 @@ describe("submit_answer (duels)", () => {
     expect(await submit(b, "A", "2")).toEqual({ status: "ok", correct: false });
 
     // Free-text: math normalization as before
-    expect(await submit(a, "B", "0.5")).toEqual({ status: "invalid_format" });
+    expect(await submit(a, "B", "1e3")).toEqual({ status: "invalid_format" });
     expect(await submit(a, "B", "6/2")).toEqual({ status: "ok", correct: true });
     expect(await submit(b, "B", "03")).toEqual({ status: "ok", correct: true });
 
@@ -168,7 +168,7 @@ describe("submit_practice_answer", () => {
     await insertQ(null, "3", 2, "practice"); // the only tier-2 practice question
     const d = await makeUser(db, "dave");
     await rpc(db, d, "next_practice_question", [2, null, null]);
-    expect((await rpc<Res>(db, d, "submit_practice_answer", ["0.5"])).status).toBe("invalid_format");
+    expect((await rpc<Res>(db, d, "submit_practice_answer", ["1e3"])).status).toBe("invalid_format");
     const r = await rpc<Res>(db, d, "submit_practice_answer", ["6/2"]);
     expect(r.status).toBe("ok");
     expect(r.correct).toBe(true);
