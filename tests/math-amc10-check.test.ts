@@ -243,7 +243,7 @@ describe("math-amc10-v1.json brute-force checks", () => {
     expect(normalizeAnswer(" -3 / 4 ")).toBe("-3/4");
     expect(normalizeAnswer("0")).toBe("0");
     expect(normalizeAnswer("4/1")).toBe("4");
-    expect(normalizeAnswer("0.75")).toBeNull();
+    expect(normalizeAnswer("0.75")).toBe("3/4");
   });
 
   test("brute-forced ids are exactly the drafts marked check.computed", () => {
