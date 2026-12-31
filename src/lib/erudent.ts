@@ -339,6 +339,14 @@ export const api = {
     call<void>(sb, "report_question", { p_match: id, p_slot: slot, p_reason: reason }),
   reportPlayer: (sb: SupabaseClient, id: string, reason: string) =>
     call<void>(sb, "report_player", { p_match: id, p_reason: reason }),
+  /** Signed in. True if a recorded run would fit you right now. False on any error, including rate_limited. */
+  ghostAvailable: async (sb: SupabaseClient): Promise<boolean> => {
+    try {
+      return (await call<boolean>(sb, "ghost_available")) === true;
+    } catch {
+      return false;
+    }
+  },
   /** Top players past placement. tier 1–6 filters; place stays global. Works signed out. */
   leaderboard: (sb: SupabaseClient, limit = 100, tier: number | null = null) =>
     call<LeaderboardRow[]>(sb, "get_leaderboard", { p_limit: limit, p_tier: tier }),
