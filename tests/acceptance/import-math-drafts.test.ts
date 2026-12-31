@@ -68,7 +68,7 @@ describe("import-questions --file --dry with math drafts", () => {
 
   test("each invalid math draft is reported and nothing is written", () => {
     const bad: Record<string, unknown>[] = [
-      base("bad-decimal-answer", { answer: "1.5" }),
+      base("bad-exponent-answer", { answer: "1e3" }),
       base("bad-junk-answer", { answer: "seven" }),
       base("bad-has-choices", { choices: ["1", "2", "3", "4"] }),
       base("bad-topic", { topic: "Anatomy" }),

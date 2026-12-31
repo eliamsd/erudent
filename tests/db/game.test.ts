@@ -40,17 +40,17 @@ async function answerAll(uid: string, mid: string, correct: Record<string, boole
 }
 
 describe("answers", () => {
-  test("normalizes integers and fractions, rejects decimals", async () => {
+  test("normalizes integers, fractions and decimals", async () => {
     const r = await db.query<Record<string, string | null>>(`
       select normalize_answer('6/8') a, normalize_answer(' -3 / -4 ') b, normalize_answer('007') c,
              normalize_answer('0.5') d, normalize_answer('4/2') e, normalize_answer('3/0') f,
              normalize_answer('-0') g, normalize_answer('5/-10') h, normalize_answer('abc') i`);
-    expect(r.rows[0]).toEqual({ a: "3/4", b: "3/4", c: "7", d: null, e: "2", f: null, g: "0", h: "-1/2", i: null });
+    expect(r.rows[0]).toEqual({ a: "3/4", b: "3/4", c: "7", d: "1/2", e: "2", f: null, g: "0", h: "-1/2", i: null });
   });
 
-  test("questions with decimal answers are rejected on import", async () => {
+  test("questions with invalid answers are rejected on import", async () => {
     await expect(
-      db.query(`insert into questions (tier, topic, prompt, answer) values (1, 'x', 'y', '0.5')`),
+      db.query(`insert into questions (tier, topic, prompt, answer) values (1, 'x', 'y', '1e3')`),
     ).rejects.toThrow(/invalid_answer_format/);
   });
 });
@@ -138,7 +138,7 @@ describe("ranked match", () => {
     const { a, b, mid } = await rankedMatch();
     await startedAgo(db, mid, 60);
 
-    expect((await rpc<{ status: string }>(db, a, "submit_answer", [mid, "A", "1.5"])).status).toBe("invalid_format");
+    expect((await rpc<{ status: string }>(db, a, "submit_answer", [mid, "A", "1e3"])).status).toBe("invalid_format");
     const first = await rpc<{ status: string; correct: boolean }>(db, a, "submit_answer", [mid, "A", await answerFor(db, mid, "A")]);
     expect(first).toEqual({ status: "ok", correct: true });
     expect((await rpc<{ status: string }>(db, a, "submit_answer", [mid, "A", "1"])).status).toBe("already_answered");
