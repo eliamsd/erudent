@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { api, friendlyError } from "@/lib/erudent";
+import { singleFlight } from "@/lib/single-flight";
 
 const POLL_MS = 2000;
 
@@ -36,7 +37,9 @@ export function useFriendGame(sb: SupabaseClient) {
     return () => clearInterval(t);
   }, [friendCode, sb, router]);
 
-  async function createFriend() {
+  // Single-flight guards held in refs: a double tap makes one request. `creating` stays the busy flag.
+  const createImpl = useRef(async () => {});
+  createImpl.current = async () => {
     setError(null);
     setCreating(true);
     try {
@@ -46,17 +49,27 @@ export function useFriendGame(sb: SupabaseClient) {
     } finally {
       setCreating(false);
     }
+  };
+  const [createFlight] = useState(() => singleFlight(() => createImpl.current()));
+  const [copyFlight] = useState(() =>
+    singleFlight((what: "link" | "code", text: string) =>
+      navigator.clipboard
+        .writeText(text)
+        .then(() => {
+          if (copiedTimer.current) clearTimeout(copiedTimer.current);
+          setCopied(what);
+          copiedTimer.current = setTimeout(() => setCopied(null), 2000);
+        })
+        .catch(() => {}),
+    ),
+  );
+
+  function createFriend() {
+    return createFlight.run();
   }
 
   function copy(what: "link" | "code", text: string) {
-    navigator.clipboard
-      .writeText(text)
-      .then(() => {
-        if (copiedTimer.current) clearTimeout(copiedTimer.current);
-        setCopied(what);
-        copiedTimer.current = setTimeout(() => setCopied(null), 2000);
-      })
-      .catch(() => {});
+    return copyFlight.run(what, text);
   }
 
   const inviteLink = friendCode ? `${typeof window !== "undefined" ? window.location.origin : ""}/join/${friendCode.code}` : "";

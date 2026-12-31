@@ -1,8 +1,12 @@
 /** Shared class strings. See erudent-design/DESIGN-SYSTEM.md. */
 
+/** Instant pressed feedback and a dimmed busy state (aria-busy). No transition, no spinner. */
+export const pressable = "active:translate-y-px active:opacity-90 aria-busy:cursor-progress aria-busy:opacity-70";
+
 /** Shared button geometry: 44px tall, 8px radius, tokens only. */
 export const button =
-  "inline-flex h-11 items-center justify-center gap-2.5 px-5 rounded-(--radius-md) text-[15px] font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50";
+  "inline-flex h-11 items-center justify-center gap-2.5 px-5 rounded-(--radius-md) text-[15px] font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 " +
+  pressable;
 /** The one primary button: text fill. */
 export const buttonPrimary = button + " bg-text text-bg hover:bg-text/90 active:bg-text/80";
 /** The one secondary button: outlined. */
@@ -16,7 +20,8 @@ export const card = "rounded-(--radius-lg) border border-line bg-surface-raised 
 export const secondary = buttonSecondary;
 /** Borderless text button. */
 export const quiet =
-  "inline-flex min-h-11 items-center text-[15px] font-semibold text-text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text";
+  "inline-flex min-h-11 items-center text-[15px] font-semibold text-text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text " +
+  pressable;
 export const caption = "text-[13px] leading-[18px] text-ink-muted";
 
 // The auth pages (AuthShell): sign in, onboarding, rename.
