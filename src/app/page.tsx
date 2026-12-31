@@ -88,7 +88,7 @@ export default async function Home() {
         <h2 id="subjects-heading" className="font-mono text-[12px] leading-none tracking-[0.14em] text-text-muted">
           SUBJECTS
         </h2>
-        <ul className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-4">
+        <ul className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
           {getSubjects().map((s) => (
             <li
               key={s.id}

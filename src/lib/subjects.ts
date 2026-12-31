@@ -1,7 +1,5 @@
-import { isMedicineEnabled } from "@/lib/medicine";
-
 export type SubjectStatus = "live" | "soon";
-export type Subject = { id: "math" | "code" | "medicine" | "physics"; name: string; status: SubjectStatus };
+export type Subject = { id: "math" | "code"; name: string; status: SubjectStatus };
 
 /** Read literally so Next can inline it in client bundles; same parsing as the medicine flag. */
 export function isCodeEnabled(): boolean {
@@ -13,8 +11,6 @@ export function getSubjects(): Subject[] {
   return [
     { id: "math", name: "Math", status: "live" },
     { id: "code", name: "Code", status: isCodeEnabled() ? "live" : "soon" },
-    { id: "medicine", name: "Medicine", status: isMedicineEnabled() ? "live" : "soon" },
-    { id: "physics", name: "Physics", status: "soon" },
   ];
 }
 
