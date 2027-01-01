@@ -20,6 +20,7 @@ const eslintConfig = [
       "next-env.d.ts",
       "supabase/functions/sprint/index.ts",
       "supabase/functions/moderate-media/index.ts",
+      "supabase/functions/delete-account/index.ts",
     ],
   },
 ];
