@@ -18,10 +18,12 @@ export const metadata: Metadata = {
   description: "Ranked 1v1 math duels. Climb from Novice to Erudite.",
 };
 
-// Dark is the default. Before first paint: use the theme saved in Settings, otherwise light if the device asks for it.
+// Black is the default. The server renders data-theme="dark", which tokens.css groups with black.
+// Before first paint: use the theme saved in Settings (legacy "dark" → black, "light" → paper).
+// With no saved theme, an unknown one or blocked storage, follow the device: paper if it asks for light, else black.
 // Then keep it in sync: when the device switches light/dark ("Device" choice) or another tab changes the setting.
-// The key matches THEME_KEY in src/lib/preferences.ts.
-const themeScript = `try{var k="erudent-theme",d=document.documentElement,m=matchMedia("(prefers-color-scheme: light)"),a=function(){try{var t=localStorage.getItem(k)}catch(e){}d.dataset.theme=t==="light"||t==="dark"?t:m.matches?"light":"dark"};a();m.addEventListener("change",a);addEventListener("storage",function(e){if(e.key===k||e.key===null)a()})}catch(e){}`;
+// The key and ids match THEME_KEY and normalizeTheme in src/lib/preferences.ts.
+const themeScript = `try{var k="erudent-theme",d=document.documentElement,m=matchMedia("(prefers-color-scheme: light)"),ids=["black","slate","moss","clay","plum","paper"],a=function(){var t=null;try{t=localStorage.getItem(k)}catch(e){}if(t==="dark")t="black";else if(t==="light")t="paper";d.dataset.theme=ids.indexOf(t)>=0?t:m.matches?"paper":"black"};a();m.addEventListener("change",a);addEventListener("storage",function(e){if(e.key===k||e.key===null)a()})}catch(e){}`;
 
 export default function RootLayout({
   children,

@@ -1,12 +1,11 @@
 "use client";
 
-import { setSoundOn, setTheme, useSoundOn, useTheme, type ThemeChoice } from "@/lib/preferences";
+import { setSoundOn, setTheme, THEMES, useSoundOn, useTheme, type ThemeChoice } from "@/lib/preferences";
 import { caption } from "@/components/ui";
 
-const THEMES: { value: ThemeChoice; label: string }[] = [
+const THEME_PILLS: { value: ThemeChoice; label: string }[] = [
   { value: "system", label: "Device" },
-  { value: "dark", label: "Dark" },
-  { value: "light", label: "Light" },
+  ...THEMES.map((t) => ({ value: t.id, label: t.label })),
 ];
 
 const SOUND: { value: boolean; label: string }[] = [
@@ -27,11 +26,11 @@ export default function Appearance() {
       <fieldset>
         <legend className="font-semibold">Theme</legend>
         <div className="mt-4 flex flex-wrap gap-2">
-          {THEMES.map((t) => (
+          {THEME_PILLS.map((t) => (
             <Pill key={t.value} name="theme" label={t.label} checked={theme === t.value} onSelect={() => setTheme(t.value)} />
           ))}
         </div>
-        <p className={`${caption} mt-3`}>Device follows your system setting. Dark is the default.</p>
+        <p className={`${caption} mt-3`}>Device follows your system setting. Black is the default.</p>
       </fieldset>
 
       <fieldset>
