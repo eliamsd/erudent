@@ -2,7 +2,8 @@
    The first block in each theme is the system. "Aliases" keep the older names used
    across the pages pointing at it, so markup did not need to change. */
 
-:root, [data-theme="dark"] {
+/* Black (default). The legacy "dark" id is grouped here. */
+:root, [data-theme="black"], [data-theme="dark"] {
   --bg: #0b0b0d;
   --surface: #0f0f12;
   --surface-raised: #1f1f24;
@@ -11,6 +12,7 @@
   --text-muted: #a09c92;
   --accent: #d42b20;
   --accent-text: #ff6a5c;
+  --danger-text: #ff6a5c;
   --on-accent: #ffffff;
   --rival: #7b97ff;
   --streak: #f0c24b;
@@ -33,7 +35,49 @@
   --lift: 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 
-[data-theme="light"] {
+/* Slate, Moss, Clay and Plum set only the surface tokens; everything else comes from :root (Black). */
+[data-theme="slate"] {
+  --bg: #0e1116;
+  --surface: #131820;
+  --surface-raised: #222a35;
+  --line: #1c232d;
+  --text: #e8edf2;
+  --text-muted: #9aa5b1;
+  --accent: #3b6fd8;
+}
+
+[data-theme="moss"] {
+  --bg: #0c100d;
+  --surface: #111611;
+  --surface-raised: #1f2820;
+  --line: #1a211b;
+  --text: #ebf0e8;
+  --text-muted: #9ca596;
+  --accent: #3f7d4e;
+}
+
+[data-theme="clay"] {
+  --bg: #120e0c;
+  --surface: #181210;
+  --surface-raised: #2a211d;
+  --line: #231b18;
+  --text: #f3ece6;
+  --text-muted: #a89a90;
+  --accent: #b8532e;
+}
+
+[data-theme="plum"] {
+  --bg: #100c12;
+  --surface: #161019;
+  --surface-raised: #271f2c;
+  --line: #201924;
+  --text: #f0eaf3;
+  --text-muted: #a497ab;
+  --accent: #8a4fbf;
+}
+
+/* Paper. The legacy "light" id is grouped here. */
+[data-theme="paper"], [data-theme="light"] {
   --bg: #f4f1ea;
   --surface: #ebe7dd;
   --surface-raised: #ffffff;
@@ -42,6 +86,7 @@
   --text-muted: #5d594f;
   --accent: #d42b20;
   --accent-text: #b71f15;
+  --danger-text: #b71f15;
   --on-accent: #ffffff;
   --rival: #2b48c4;
   --streak: #8a6200;
